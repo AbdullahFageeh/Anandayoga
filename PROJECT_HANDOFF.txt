@@ -1,0 +1,111 @@
+Project: Ananda Yoga UI
+
+What this project is:
+- A React + TypeScript + Vite mobile-style booking prototype for Ananda Yoga Academy.
+- The UI is designed to feel like an iPhone app rather than a desktop website.
+- The app currently lives mostly in `src/App.tsx` and `src/App.css`.
+
+Core user flow:
+1. Auth / sign-in screen
+2. Goal selection
+3. Recommended classes based on goals
+4. Class details
+5. Date/time selection
+6. Payment/package selection
+7. Confirmation + add to calendar
+
+Main implemented features:
+- Bilingual UI: English and Arabic
+- Guided booking wizard with step-by-step flow
+- Goal-based recommendations:
+  - relax
+  - strength
+  - flexibility
+- Class/session/package data seeded from local data files
+- Auth options:
+  - local signup
+  - local sign-in
+  - phone OTP demo
+  - Google / Apple / Facebook demo social login
+- Payment UI options:
+  - Apple Pay
+  - card
+  - Tabby
+  - Tamara
+- Calendar handoff:
+  - downloadable `.ics`
+  - Google Calendar link
+  - Outlook link
+
+Important files:
+- `src/App.tsx`
+  - main app flow
+  - auth logic
+  - recommendation logic
+  - booking + calendar logic
+- `src/App.css`
+  - app styling
+  - phone shell styling
+  - auth and flow screen styles
+- `src/data/anandaData.ts`
+  - studio info
+  - yoga classes
+  - instructors
+  - sessions
+  - memberships
+- `src/data/types.ts`
+  - shared TypeScript types
+
+Tech stack:
+- React 19
+- TypeScript
+- Vite
+- lucide-react icons
+- ESLint
+
+Branding / data notes:
+- Studio name in data: Ananda Yoga Academy
+- Official public logo asset discovered from the live site:
+  `https://anadayogastudio.com/wp-content/uploads/2024/10/ananda-logo@4x.png`
+
+Latest product/design direction:
+- The first screen should match the provided reference screenshot much more closely.
+- The desired auth landing screen should include:
+  - floating language pill
+  - centered official Ananda logo
+  - welcome back copy
+  - sign-in subtitle
+  - phone input row
+  - blue sign-in button
+  - OR divider
+  - Google button
+  - Apple button
+  - bottom sign-up prompt
+
+Recent work completed:
+- The previous single-page booking experience was refactored into a guided step flow.
+- Auth intro work was being reworked after design feedback changed.
+- `src/App.tsx` was refactored so the auth section is precomputed through a dedicated `authScreen` JSX variable instead of a fragile nested inline ternary.
+- `src/App.css` was updated toward the screenshot-style intro/auth landing screen.
+
+Current status / caution:
+- There was an active JSX parse error earlier in `src/App.tsx` around the auth block.
+- The auth block has since been refactored, but the latest edits have NOT been fully revalidated yet.
+- Lint/build/dev verification was interrupted before completion.
+- Treat the current branch as in-progress until validation is rerun.
+
+Next steps to continue in a new conversation:
+1. Re-run validation:
+   - `npm --prefix /home/dexter/anandayoga-ui run lint`
+   - `npm --prefix /home/dexter/anandayoga-ui run build`
+2. Run the dev server:
+   - `npm --prefix /home/dexter/anandayoga-ui run dev -- --host 127.0.0.1 --port 4173`
+3. Verify visually:
+   - intro/auth screen matches screenshot direction
+   - sign-in transitions into goals flow
+   - recommendations, details, schedule, payment, and confirmation still work
+4. Fix any remaining JSX/CSS issues from the auth-screen refactor
+5. If client testing is needed, prepare a simple deploy after build passes
+
+Suggested prompt for a new conversation:
+“Continue work on the Ananda Yoga UI project in `/home/dexter/anandayoga-ui`. The app is a React + TypeScript + Vite mobile-style guided booking flow. Read `PROJECT_HANDOFF.txt`, then validate the current `src/App.tsx` / `src/App.css` auth screen refactor, fix any remaining issues, and finish the screenshot-style first screen while preserving the guided flow.”
