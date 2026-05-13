@@ -20,7 +20,7 @@ import {
   yogaClasses,
 } from "./data/anandaData";
 import { AuthApiError, authApi, clearStoredAccessToken, getStoredAccessToken, storeAccessToken } from "./lib/authApi";
-import type { AuthenticatedUser } from "../shared/contracts/auth";
+import type { AuthenticatedUser } from "./lib/authApi";
 import type {
   AuthMethod,
   ClassCategory,
