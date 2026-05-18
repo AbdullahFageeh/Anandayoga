@@ -776,6 +776,10 @@ function getCopy(language: Language) {
         ? "اختاري هدفاً واحداً أو أكثر، وسنقترح لك حصصاً مناسبة بناءً على إجاباتك."
         : "Choose one or more goals, and we’ll suggest classes that match what you need right now.",
       welcome: (name: string) => (isArabic ? `مرحباً ${name}، لنبدأ بتوجيهك.` : `Hi ${name}, let’s guide your booking.`),
+      browseAllTitle: isArabic ? "عرض كل الحصص والمواعيد" : "View all classes & schedule",
+      browseAllDescription: isArabic
+        ? "تصفحي جميع الحصص واعرفي الموعد القادم لكل حصة قبل الاختيار."
+        : "Browse every class and see its next session before you choose.",
       cta: isArabic ? "اعرضي الحصص المقترحة" : "Show recommended classes",
     },
     recommendations: {
@@ -784,8 +788,14 @@ function getCopy(language: Language) {
       description: isArabic
         ? "اختاري الحصة التي تبدو الأنسب لك، ثم سننتقل إلى التفاصيل والمواعيد."
         : "Pick the class that feels right, then move into details and scheduling.",
+      allEyebrow: isArabic ? "كل الحصص" : "All classes",
+      allTitle: isArabic ? "تصفحي كل الحصص المتاحة" : "Browse every available class",
+      allDescription: isArabic
+        ? "شاهدي جميع الحصص مع أقرب موعد متاح لكل واحدة، ثم اختاري ما يناسبك."
+        : "See every class with its next available session, then choose what fits.",
       cta: isArabic ? "عرض تفاصيل الحصة" : "See class details",
       noResults: isArabic ? "لم نجد اقتراحات جاهزة لهذه التفضيلات. جرّبي تغيير الأهداف." : "No matching suggestions yet. Try adjusting your goals.",
+      allEmpty: isArabic ? "لا توجد حصص متاحة حالياً." : "No classes are available right now.",
       matchPrefix: isArabic ? "مطابقة لـ" : "Match for",
       nextSession: isArabic ? "أقرب موعد" : "Next session",
     },
@@ -854,6 +864,7 @@ function App() {
   const [pendingOtpChallengeId, setPendingOtpChallengeId] = useState<string | null>(null);
   const [onboardingStepIndex, setOnboardingStepIndex] = useState(0);
   const [selectedGoals, setSelectedGoals] = useState<GoalId[]>([]);
+  const [browseAllClasses, setBrowseAllClasses] = useState(false);
   const [selectedClassId, setSelectedClassId] = useState("");
   const [selectedSessionId, setSelectedSessionId] = useState("");
   const [selectedPackageId, setSelectedPackageId] = useState("drop-in");
@@ -982,6 +993,34 @@ function App() {
       .slice(0, 4);
   }, [liveSessions, selectedGoals]);
 
+  const allClassOptions = useMemo<RecommendedClass[]>(() => {
+    return yogaClasses
+      .flatMap((yogaClass) => {
+        const classSessions = liveSessions
+          .filter((session) => session.classId === yogaClass.id && session.status !== "cancelled")
+          .sort(sessionSort);
+
+        if (classSessions.length === 0) {
+          return [];
+        }
+
+        const nextOpenSession = classSessions.find((session) => getSessionSnapshot(session).remaining > 0);
+        const nextSession = nextOpenSession ?? classSessions[0];
+        return [
+          {
+            yogaClass,
+            matchingGoals: [],
+            nextSession,
+            classSessions,
+            score: 0,
+          },
+        ];
+      })
+      .sort((a, b) => sessionSort(a.nextSession, b.nextSession));
+  }, [liveSessions]);
+
+  const visibleClassOptions = browseAllClasses ? allClassOptions : recommendedClasses;
+
   const selectedClass = useMemo(() => {
     return yogaClasses.find((yogaClass) => yogaClass.id === selectedClassId) ?? null;
   }, [selectedClassId]);
@@ -1055,6 +1094,7 @@ function App() {
   function resetJourney() {
     setOnboardingStepIndex(0);
     setSelectedGoals([]);
+    setBrowseAllClasses(false);
     setSelectedClassId("");
     setSelectedSessionId("");
     setSelectedPackageId("drop-in");
@@ -1326,12 +1366,25 @@ function App() {
   }
 
   function handleGoalsContinue() {
+    setBrowseAllClasses(false);
     if (recommendedClasses.length > 0) {
       setSelectedClassId(recommendedClasses[0].yogaClass.id);
     } else {
       setSelectedClassId("");
     }
 
+    setSelectedSessionId("");
+    setSelectedPaymentMethod("");
+    setFlowStep("recommendations");
+  }
+
+  function handleViewAllClasses() {
+    setBrowseAllClasses(true);
+    if (allClassOptions.length > 0) {
+      setSelectedClassId(allClassOptions[0].yogaClass.id);
+    } else {
+      setSelectedClassId("");
+    }
     setSelectedSessionId("");
     setSelectedPaymentMethod("");
     setFlowStep("recommendations");
@@ -1477,7 +1530,7 @@ function App() {
   }
 
   const recommendationSelection = selectedClass
-    ? recommendedClasses.find((item) => item.yogaClass.id === selectedClass.id) ?? null
+    ? visibleClassOptions.find((item) => item.yogaClass.id === selectedClass.id) ?? null
     : null;
   const selectedSessionSnapshot = selectedSession ? getSessionSnapshot(selectedSession) : null;
   const selectedInstructor = selectedSession
@@ -1485,6 +1538,12 @@ function App() {
     : selectedClassSessions[0]
       ? instructorMap[selectedClassSessions[0].instructorId]
       : null;
+  const detailBenefits =
+    recommendationSelection?.matchingGoals && recommendationSelection.matchingGoals.length > 0
+      ? getGoalBenefits(recommendationSelection.matchingGoals, language)
+      : browseAllClasses
+        ? []
+        : getGoalBenefits(selectedGoals, language);
   const currentOnboardingSlide = onboarding.slides[onboardingStepIndex] ?? onboarding.slides[0];
   const visibleAuthNotice =
     authStage === "form" &&
@@ -2036,7 +2095,7 @@ function App() {
                   stepLabel={copy.common.stepLabel(progressIndex, guidedSteps.length)}
                 />
 
-                <div className="screen-card">
+                <div className="screen-card goals-panel">
                   {authUser ? <div className="welcome-pill">{copy.goals.welcome(authUser.name)}</div> : null}
                   <div className="goal-grid">
                     {goalOptions.map((goal) => {
@@ -2060,6 +2119,19 @@ function App() {
                         </button>
                       );
                     })}
+                    <button
+                      type="button"
+                      className="choice-card browse-all-card"
+                      onClick={handleViewAllClasses}
+                    >
+                      <span className="goal-icon" style={{ backgroundColor: "rgba(111, 132, 166, 0.16)", color: "#6f84a6" }}>
+                        <Clock3 size={18} />
+                      </span>
+                      <div>
+                        <strong>{copy.goals.browseAllTitle}</strong>
+                        <p>{copy.goals.browseAllDescription}</p>
+                      </div>
+                    </button>
                   </div>
                 </div>
 
@@ -2081,17 +2153,16 @@ function App() {
                 <StepHeader
                   index={progressIndex}
                   total={guidedSteps.length}
-                  label={copy.recommendations.eyebrow}
-                  title={copy.recommendations.title}
-                  description={copy.recommendations.description}
+                  label={browseAllClasses ? copy.recommendations.allEyebrow : copy.recommendations.eyebrow}
+                  title={browseAllClasses ? copy.recommendations.allTitle : copy.recommendations.title}
+                  description={browseAllClasses ? copy.recommendations.allDescription : copy.recommendations.description}
                   stepLabel={copy.common.stepLabel(progressIndex, guidedSteps.length)}
                   onBack={goBack}
                   backLabel={copy.common.back}
                 />
-
-                {recommendedClasses.length > 0 ? (
+                {visibleClassOptions.length > 0 ? (
                   <div className="card-stack">
-                    {recommendedClasses.map((recommendation) => {
+                    {visibleClassOptions.map((recommendation) => {
                       const snapshot = getSessionSnapshot(recommendation.nextSession);
                       const matches = recommendation.matchingGoals.map((goal) => getGoalContent(goal, language).title);
                       const isSelected = selectedClassId === recommendation.yogaClass.id;
@@ -2109,13 +2180,15 @@ function App() {
                           </div>
                           <h3>{isArabic ? recommendation.yogaClass.nameAr : recommendation.yogaClass.name}</h3>
                           <p>{getClassDescription(recommendation.yogaClass, language)}</p>
-                          <div className="match-chip-row">
-                            {matches.map((match) => (
-                              <span key={match} className="match-chip">
-                                {copy.recommendations.matchPrefix} {match}
-                              </span>
-                            ))}
-                          </div>
+                          {matches.length > 0 ? (
+                            <div className="match-chip-row">
+                              {matches.map((match) => (
+                                <span key={match} className="match-chip">
+                                  {copy.recommendations.matchPrefix} {match}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
                           <div className="summary-grid compact">
                             <SummaryRow
                               label={copy.recommendations.nextSession}
@@ -2136,7 +2209,7 @@ function App() {
                   </div>
                 ) : (
                   <div className="screen-card empty-card">
-                    <p>{copy.recommendations.noResults}</p>
+                    <p>{browseAllClasses ? copy.recommendations.allEmpty : copy.recommendations.noResults}</p>
                   </div>
                 )}
 
@@ -2166,7 +2239,7 @@ function App() {
                   backLabel={copy.common.back}
                 />
 
-                <div className="screen-card">
+                <div className="screen-card detail-hero-card">
                   <div className="choice-topline">
                     <span className="meta-pill">{getCategoryLabel(selectedClass.category, language)}</span>
                     <span className="meta-pill muted">{getDifficultyLabel(selectedClass.difficulty, language)}</span>
@@ -2185,17 +2258,19 @@ function App() {
                   </div>
                 </div>
 
-                <div className="screen-card">
-                  <h3>{copy.details.experienceTitle}</h3>
-                  <div className="bullet-list">
-                    {getGoalBenefits(recommendationSelection?.matchingGoals ?? selectedGoals, language).map((benefit) => (
-                      <div key={benefit} className="bullet-item">
-                        <Check size={16} />
-                        <span>{benefit}</span>
-                      </div>
-                    ))}
+                {detailBenefits.length > 0 ? (
+                  <div className="screen-card">
+                    <h3>{copy.details.experienceTitle}</h3>
+                    <div className="bullet-list">
+                      {detailBenefits.map((benefit) => (
+                        <div key={benefit} className="bullet-item">
+                          <Check size={16} />
+                          <span>{benefit}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
+                ) : null}
 
                 <div className="screen-card">
                   <h3>{copy.details.schedulePreview}</h3>
