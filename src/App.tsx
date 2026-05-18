@@ -89,22 +89,33 @@ interface RecommendedClass {
   classSessions: ScheduledSession[];
   score: number;
 }
+interface OnboardingPreviewCard {
+  title: string;
+  description: string;
+  accent?: string;
+}
 
 interface OnboardingSlide {
   id: OnboardingSlideId;
+  label: string;
   color: string;
   title: string;
   description: string;
   points: [string, string];
+  previewTitle: string;
+  previewCards: OnboardingPreviewCard[];
+  note: string;
 }
 
 interface OnboardingContent {
   eyebrow: string;
   title: string;
   description: string;
+  helper: string;
   skip: string;
   next: string;
   start: string;
+  reassurance: string;
   welcome: (name: string) => string;
   slides: OnboardingSlide[];
 }
@@ -128,7 +139,7 @@ const defaultAuthFormState: AuthFormState = {
 };
 
 const demoOtpCode = "2468";
-const onboardingStoragePrefix = "ananda-onboarding-complete";
+const onboardingStorageKey = "ananda-onboarding-complete";
 
 const anandaLogoUrl = "https://anadayogastudio.com/wp-content/uploads/2024/10/ananda-logo@4x.png";
 const socialProviders: SocialProvider[] = [
@@ -328,36 +339,36 @@ function getInitials(name: string) {
     .join("");
 }
 
-function getOnboardingStorageKey(userId: string) {
-  return `${onboardingStoragePrefix}:${userId}`;
-}
-
-function hasCompletedOnboarding(userId: string) {
+function hasCompletedOnboarding() {
   if (typeof window === "undefined") {
     return false;
   }
 
   try {
-    return window.localStorage.getItem(getOnboardingStorageKey(userId)) === "true";
+    return window.localStorage.getItem(onboardingStorageKey) === "true";
   } catch {
     return false;
   }
 }
 
-function markOnboardingCompleted(userId: string) {
+function markOnboardingCompleted() {
   if (typeof window === "undefined") {
     return;
   }
 
   try {
-    window.localStorage.setItem(getOnboardingStorageKey(userId), "true");
+    window.localStorage.setItem(onboardingStorageKey, "true");
   } catch {
     // Ignore storage failures so onboarding can still continue.
   }
 }
 
-function getPostAuthFlowStep(user: AuthenticatedUser): FlowStep {
-  return hasCompletedOnboarding(user.id) ? "goals" : "onboarding";
+function getInitialFlowStep(): FlowStep {
+  return getStoredAccessToken() || hasCompletedOnboarding() ? "auth" : "onboarding";
+}
+
+function getPostAuthFlowStep(): FlowStep {
+  return "goals";
 }
 
 function getGoalContent(goal: GoalId, language: Language) {
@@ -449,51 +460,115 @@ function getOnboardingContent(language: Language): OnboardingContent {
   const isArabic = language === "ar";
 
   return {
-    eyebrow: isArabic ? "جولة سريعة" : "Quick tour",
-    title: isArabic ? "ابدئي بجولة قصيرة" : "Start with a short onboarding",
+    eyebrow: isArabic ? "بداية موجّهة" : "Guided start",
+    title: isArabic ? "ابدئي بهدوء واتركي للتطبيق توجيه الباقي" : "Start calm, then let the app guide the rest",
     description: isArabic
-      ? "ثلاث شاشات قصيرة تشرح لك كيف يعمل الحجز الموجّه."
-      : "Three short screens show how the guided booking flow works.",
-    skip: isArabic ? "تخطي الآن" : "Skip for now",
-    next: isArabic ? "التالي" : "Next",
-    start: isArabic ? "ابدئي الرحلة" : "Start journey",
-    welcome: (name: string) => (isArabic ? `مرحباً ${name}، هذه جولة سريعة.` : `Hi ${name}, here’s the quick tour.`),
+      ? "هذه الجولة السريعة توضّح كيف ينقلك أناندا من النية إلى الحجز بدون تصفح طويل."
+      : "This short intro shows how Ananda moves you from intention to booking without making you browse everything first.",
+    helper: isArabic ? "أقل من دقيقة" : "Under a minute",
+    skip: isArabic ? "الانتقال لتسجيل الدخول" : "Skip to sign in",
+    next: isArabic ? "متابعة" : "Continue",
+    start: isArabic ? "الذهاب لتسجيل الدخول" : "Go to sign in",
+    reassurance: isArabic
+      ? "بعد هذه الجولة السريعة ستسجلين الدخول وتبدئين مباشرة في التدفق الموجّه."
+      : "After this quick tour, you’ll sign in and move straight into the guided flow.",
+    welcome: (name: string) => (isArabic ? `مرحباً ${name}، هذه أبسط بداية هادئة لك.` : `Hi ${name}, here’s the calmest way to get started.`),
     slides: [
       {
         id: "focus",
+        label: isArabic ? "النية" : "Intention",
         color: "#9277b3",
-        title: isArabic ? "اختاري ما تحتاجينه اليوم" : "Choose what you need today",
+        title: isArabic ? "ابدئي بهدف واحد واضح" : "Begin with one clear intention",
         description: isArabic
-          ? "سنبدأ بهدف بسيط حتى لا تضطري للبحث في كل شيء بنفسك."
-          : "We start with one simple goal so you do not have to search through everything yourself.",
+          ? "بدلاً من فتح قائمة مزدحمة، ستبدئين بما تريدينه اليوم."
+          : "Instead of opening a crowded catalog, you start with the feeling you want today.",
         points: [
-          isArabic ? "استرخاء أو قوة أو مرونة." : "Pick relax, strength, or flexibility.",
-          isArabic ? "ابدئي بسرعة وبدون ازدحام خيارات." : "Start quickly without a crowded list of options.",
+          isArabic ? "اختاري استرخاء أو قوة أو مرونة." : "Choose relax, strength, or flexibility.",
+          isArabic ? "قرار واحد بسيط الآن، والتفاصيل لاحقاً." : "One simple decision now, more detail later.",
         ],
+        previewTitle: isArabic ? "طرق شائعة للبدء" : "Popular ways to start",
+        previewCards: [
+          {
+            title: isArabic ? "استرخاء" : "Relax",
+            description: isArabic ? "هدوء وإعادة توازن" : "Slow down and reset",
+            accent: "#9277b3",
+          },
+          {
+            title: isArabic ? "قوة" : "Strength",
+            description: isArabic ? "نشاط وثبات" : "Feel steady and energized",
+            accent: "#be6d62",
+          },
+          {
+            title: isArabic ? "مرونة" : "Flexibility",
+            description: isArabic ? "فتح الجسم بسهولة" : "Open up and move easier",
+            accent: "#7f8f54",
+          },
+        ],
+        note: isArabic ? "يمكنك تغيير ذلك لاحقاً قبل الحجز." : "You can always adjust this before you book.",
       },
       {
         id: "match",
+        label: isArabic ? "المطابقة" : "Best fit",
         color: "#be6d62",
-        title: isArabic ? "شاهدي الحصص الأنسب لك" : "See the best class matches",
+        title: isArabic ? "شاهدي أفضل الحصص لك أولاً" : "See the best classes first",
         description: isArabic
-          ? "سيعرض لك التطبيق اقتراحات مناسبة ثم يوضّح المستوى والمدربة والوقت."
-          : "The app suggests classes that fit, then shows the level, teacher, and time clearly.",
+          ? "سيقوم التطبيق بتضييق الخيارات وعرض الأنسب لك قبل أي خطوة إضافية."
+          : "The app narrows the list for you and surfaces the clearest match before you do more work.",
         points: [
-          isArabic ? "اقتراحات مبنية على هدفك." : "Recommendations are based on your goal.",
-          isArabic ? "تفاصيل واضحة قبل الحجز." : "You get the key details before booking.",
+          isArabic ? "الحصص الأنسب تظهر أولاً." : "Best-fit classes come first.",
+          isArabic ? "المستوى والمدربة والموعد القادم تظهر بنظرة واحدة." : "Level, teacher, and next time are visible at a glance.",
         ],
+        previewTitle: isArabic ? "ما الذي سترينه مباشرة؟" : "What you’ll see right away",
+        previewCards: [
+          {
+            title: isArabic ? "المستوى" : "Level",
+            description: isArabic ? "واضح من البداية" : "Clear before you tap deeper",
+            accent: "#be6d62",
+          },
+          {
+            title: isArabic ? "المدربة" : "Teacher",
+            description: isArabic ? "من تقود الحصة" : "Who will guide the class",
+            accent: "#9277b3",
+          },
+          {
+            title: isArabic ? "الموعد القادم" : "Next time",
+            description: isArabic ? "أول موعد متاح" : "The first open session",
+            accent: "#7f8f54",
+          },
+        ],
+        note: isArabic ? "الهدف هنا بحث أقل وثقة أكبر." : "The goal is less searching and more confidence.",
       },
       {
         id: "book",
+        label: isArabic ? "الحجز" : "Booking",
         color: "#7f8f54",
-        title: isArabic ? "أكملي الحجز بسهولة" : "Finish the booking easily",
+        title: isArabic ? "انتقلي من الاختيار إلى الحجز في تدفّق هادئ" : "Move from choice to booking in one calm flow",
         description: isArabic
-          ? "بعد اختيار الحصة ستحددين الموعد والدفع ثم تحفظينها في التقويم."
-          : "After you choose a class, you pick a time, pay, and save it to your calendar.",
+          ? "بعد أن تجدي الحصة المناسبة، ستختارين الموعد وتدفعين وتحفظينها بدون تنقّل مربك."
+          : "Once a class feels right, you choose a time, pay, and save it without jumping around the app.",
         points: [
-          isArabic ? "اختاري حصة واحدة أو باقة." : "Choose one session or a package.",
-          isArabic ? "أضيفي الموعد للتقويم بعد التأكيد." : "Add the class to your calendar after confirmation.",
+          isArabic ? "اختاري جلسة واحدة أو باقة." : "Pick a session or package.",
+          isArabic ? "أكدي الحجز ثم أضيفيه إلى التقويم." : "Confirm, then add it to your calendar.",
         ],
+        previewTitle: isArabic ? "ما الذي يحدث بعد ذلك؟" : "What happens next",
+        previewCards: [
+          {
+            title: isArabic ? "الموعد" : "Time",
+            description: isArabic ? "اختاري الوقت الأنسب لك" : "Choose the slot that fits",
+            accent: "#7f8f54",
+          },
+          {
+            title: isArabic ? "الدفع" : "Payment",
+            description: isArabic ? "خطوة دفع واضحة واحدة" : "One clear payment step",
+            accent: "#be6d62",
+          },
+          {
+            title: isArabic ? "التقويم" : "Calendar",
+            description: isArabic ? "احفظي الحجز فوراً" : "Save the booking right away",
+            accent: "#9277b3",
+          },
+        ],
+        note: isArabic ? "بداية قصيرة الآن تجعل الباقي أخف وأسهل." : "A short setup now makes the rest feel lighter.",
       },
     ],
   };
@@ -766,7 +841,7 @@ function getCopy(language: Language) {
 
 function App() {
   const [language, setLanguage] = useState<Language>("en");
-  const [flowStep, setFlowStep] = useState<FlowStep>("auth");
+  const [flowStep, setFlowStep] = useState<FlowStep>(() => getInitialFlowStep());
   const [liveSessions, setLiveSessions] = useState<ScheduledSession[]>(seededSessions);
   const [authMode, setAuthMode] = useState<AuthMode>("signup");
   const [authStage, setAuthStage] = useState<"intro" | "form">("intro");
@@ -818,7 +893,7 @@ function App() {
 
         setAuthUser(user);
         setOnboardingStepIndex(0);
-        setFlowStep(getPostAuthFlowStep(user));
+        setFlowStep(getPostAuthFlowStep());
         setAuthStage("intro");
         setPhoneStep("enter");
         setAuthNotice(null);
@@ -1020,7 +1095,7 @@ function App() {
     setPendingOtpChallengeId(null);
     setAuthNotice(null);
     setOnboardingStepIndex(0);
-    setFlowStep(getPostAuthFlowStep(user));
+    setFlowStep(getPostAuthFlowStep());
   }
 
   async function handleSocialLogin(provider: SocialProvider) {
@@ -1349,12 +1424,13 @@ function App() {
   }
 
   function handleFinishOnboarding() {
+    markOnboardingCompleted();
+    setOnboardingStepIndex(0);
     if (!authUser) {
-      setFlowStep("goals");
+      setAuthStage("intro");
+      setFlowStep("auth");
       return;
     }
-
-    markOnboardingCompleted(authUser.id);
     setOnboardingStepIndex(0);
     setFlowStep("goals");
   }
@@ -1442,10 +1518,6 @@ function App() {
         <div className="intro-stack">
           <div className="intro-brand-block">
             <img className="intro-logo-image" src={anandaLogoUrl} alt={copy.topbar.title} />
-            <div className="intro-brand-copy">
-              <strong>{copy.topbar.title}</strong>
-              <span>{isArabic ? "استوديو يوغا" : "Yoga Studio"}</span>
-            </div>
           </div>
 
           <div className="intro-copy">
@@ -1495,8 +1567,6 @@ function App() {
               </button>
             ))}
           </div>
-
-          <p className="intro-signin-hint">{copy.auth.introSignInHint}</p>
 
           <div className="intro-signup-row">
             <span>{copy.auth.introSignUpPrompt}</span>
@@ -1831,52 +1901,117 @@ function App() {
                   label={onboarding.eyebrow}
                   title={onboarding.title}
                   description={onboarding.description}
-                  stepLabel={copy.common.stepLabel(onboardingStepIndex + 1, onboarding.slides.length)}
+                  stepLabel={onboarding.helper}
                   onBack={onboardingStepIndex > 0 ? handleOnboardingBack : undefined}
                   backLabel={copy.common.back}
+                  hideTrack
                 />
 
-                <div className="screen-card onboarding-card">
+                <div
+                  className="screen-card onboarding-card"
+                  style={{
+                    background: `linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, ${currentOnboardingSlide.color}12 100%)`,
+                  }}
+                >
                   {authUser ? <div className="welcome-pill">{onboarding.welcome(authUser.name)}</div> : null}
 
-                  <div className="onboarding-hero">
-                    <span
-                      className="onboarding-icon"
-                      style={{
-                        backgroundColor: `${currentOnboardingSlide.color}20`,
-                        color: currentOnboardingSlide.color,
-                      }}
-                    >
-                      {renderOnboardingIcon(currentOnboardingSlide.id)}
-                    </span>
+                  <div className="onboarding-stepper" aria-label={copy.common.stepLabel(onboardingStepIndex + 1, onboarding.slides.length)}>
+                    {onboarding.slides.map((slide, index) => {
+                      const isActive = index === onboardingStepIndex;
 
-                    <div className="onboarding-copy">
-                      <h3>{currentOnboardingSlide.title}</h3>
-                      <p>{currentOnboardingSlide.description}</p>
+                      return (
+                        <button
+                          key={slide.id}
+                          type="button"
+                          className={`onboarding-step-tab ${isActive ? "is-active" : ""}`}
+                          onClick={() => setOnboardingStepIndex(index)}
+                          aria-current={isActive ? "step" : undefined}
+                          style={
+                            isActive
+                              ? {
+                                  background: `${slide.color}16`,
+                                  boxShadow: `inset 0 0 0 1px ${slide.color}28`,
+                                }
+                              : undefined
+                          }
+                        >
+                          <span
+                            className="onboarding-step-index"
+                            style={isActive ? { backgroundColor: slide.color, color: "#fff" } : undefined}
+                          >
+                            {index + 1}
+                          </span>
+                          <span className="onboarding-step-label">{slide.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="onboarding-spotlight">
+                    <div className="onboarding-hero">
+                      <span
+                        className="onboarding-icon"
+                        style={{
+                          backgroundColor: `${currentOnboardingSlide.color}20`,
+                          color: currentOnboardingSlide.color,
+                        }}
+                      >
+                        {renderOnboardingIcon(currentOnboardingSlide.id)}
+                      </span>
+
+                      <div className="onboarding-copy">
+                        <span
+                          className="onboarding-kicker"
+                          style={{
+                            backgroundColor: `${currentOnboardingSlide.color}18`,
+                            color: currentOnboardingSlide.color,
+                          }}
+                        >
+                          {currentOnboardingSlide.label}
+                        </span>
+                        <h3>{currentOnboardingSlide.title}</h3>
+                        <p>{currentOnboardingSlide.description}</p>
+                      </div>
+                    </div>
+
+                    <div className="bullet-list">
+                      {currentOnboardingSlide.points.map((point) => (
+                        <div key={point} className="bullet-item">
+                          <Check size={16} />
+                          <span>{point}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
 
-                  <div className="bullet-list">
-                    {currentOnboardingSlide.points.map((point) => (
-                      <div key={point} className="bullet-item">
-                        <Check size={16} />
-                        <span>{point}</span>
-                      </div>
-                    ))}
+                  <div className="onboarding-preview">
+                    <div className="onboarding-preview-header">
+                      <strong>{currentOnboardingSlide.previewTitle}</strong>
+                      <span>{currentOnboardingSlide.note}</span>
+                    </div>
+
+                    <div className="onboarding-preview-grid">
+                      {currentOnboardingSlide.previewCards.map((card) => {
+                        const accent = card.accent ?? currentOnboardingSlide.color;
+
+                        return (
+                          <div
+                            key={card.title}
+                            className="onboarding-preview-card"
+                            style={{
+                              background: `${accent}12`,
+                              borderColor: `${accent}22`,
+                            }}
+                          >
+                            <strong>{card.title}</strong>
+                            <p>{card.description}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  <div
-                    className="onboarding-progress-dots"
-                    aria-label={copy.common.stepLabel(onboardingStepIndex + 1, onboarding.slides.length)}
-                  >
-                    {onboarding.slides.map((slide, index) => (
-                      <span
-                        key={slide.id}
-                        className={`onboarding-dot ${index === onboardingStepIndex ? "is-active" : ""}`}
-                        style={index === onboardingStepIndex ? { backgroundColor: slide.color } : undefined}
-                      />
-                    ))}
-                  </div>
+                  <div className="onboarding-footer-note">{onboarding.reassurance}</div>
                 </div>
 
                 <div className="step-footer">
@@ -2354,6 +2489,7 @@ function StepHeader({
   stepLabel,
   onBack,
   backLabel,
+  hideTrack,
 }: {
   index: number;
   total: number;
@@ -2363,6 +2499,7 @@ function StepHeader({
   stepLabel: string;
   onBack?: () => void;
   backLabel?: string;
+  hideTrack?: boolean;
 }) {
   return (
     <div className="step-header">
@@ -2376,9 +2513,11 @@ function StepHeader({
         <span className="eyebrow">{label}</span>
         <strong>{stepLabel}</strong>
       </div>
-      <div className="progress-track">
-        <div className="progress-fill" style={{ width: `${(index / total) * 100}%` }} />
-      </div>
+      {hideTrack ? null : (
+        <div className="progress-track">
+          <div className="progress-fill" style={{ width: `${(index / total) * 100}%` }} />
+        </div>
+      )}
       <h2>{title}</h2>
       <p>{description}</p>
     </div>
