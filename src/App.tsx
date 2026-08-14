@@ -1,11 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import {
   Activity,
+  ArrowRight,
+  Bell,
+  BookOpen,
+  Bookmark,
+  CalendarDays,
   Check,
   Clock3,
+  Flower2,
+  Home,
+  Lock,
+  Mail,
+  SlidersHorizontal,
   Sparkles,
   TrendingUp,
+  UserRound,
   Users,
 } from "lucide-react";
 import "./App.css";
@@ -20,7 +31,7 @@ import {
   yogaClasses,
 } from "./data/anandaData";
 import { AuthApiError, authApi, clearStoredAccessToken, getStoredAccessToken, storeAccessToken } from "./lib/authApi";
-import type { AuthenticatedUser } from "../shared/contracts/auth";
+import type { AuthenticatedUser } from "./lib/authApi";
 import type {
   AuthMethod,
   ClassCategory,
@@ -38,6 +49,7 @@ type GoalId = "relax" | "strength" | "flexibility";
 type PaymentMethodId = "apple-pay" | "card" | "tabby" | "tamara";
 type BookingOutcome = "confirmed" | "waitlisted";
 type OnboardingSlideId = "focus" | "match" | "book";
+type BottomTabId = "home" | "schedule" | "community" | "profile";
 
 interface AuthFormState {
   name: string;
@@ -89,22 +101,33 @@ interface RecommendedClass {
   classSessions: ScheduledSession[];
   score: number;
 }
+interface OnboardingPreviewCard {
+  title: string;
+  description: string;
+  accent?: string;
+}
 
 interface OnboardingSlide {
   id: OnboardingSlideId;
+  label: string;
   color: string;
   title: string;
   description: string;
   points: [string, string];
+  previewTitle: string;
+  previewCards: OnboardingPreviewCard[];
+  note: string;
 }
 
 interface OnboardingContent {
   eyebrow: string;
   title: string;
   description: string;
+  helper: string;
   skip: string;
   next: string;
   start: string;
+  reassurance: string;
   welcome: (name: string) => string;
   slides: OnboardingSlide[];
 }
@@ -128,7 +151,7 @@ const defaultAuthFormState: AuthFormState = {
 };
 
 const demoOtpCode = "2468";
-const onboardingStoragePrefix = "ananda-onboarding-complete";
+const onboardingStorageKey = "ananda-onboarding-complete";
 
 const anandaLogoUrl = "https://anadayogastudio.com/wp-content/uploads/2024/10/ananda-logo@4x.png";
 const socialProviders: SocialProvider[] = [
@@ -158,7 +181,7 @@ const socialProviders: SocialProvider[] = [
   },
 ];
 
-const introSocialProviders = socialProviders.filter((provider) => provider.id === "google" || provider.id === "apple");
+const introSocialProviders = socialProviders;
 
 const goalOptions: GoalOption[] = [
   { id: "relax", color: "#9277b3" },
@@ -328,36 +351,40 @@ function getInitials(name: string) {
     .join("");
 }
 
-function getOnboardingStorageKey(userId: string) {
-  return `${onboardingStoragePrefix}:${userId}`;
+function getFirstName(name: string) {
+  return name.trim().split(" ").filter(Boolean)[0] ?? name;
 }
 
-function hasCompletedOnboarding(userId: string) {
+function hasCompletedOnboarding() {
   if (typeof window === "undefined") {
     return false;
   }
 
   try {
-    return window.localStorage.getItem(getOnboardingStorageKey(userId)) === "true";
+    return window.localStorage.getItem(onboardingStorageKey) === "true";
   } catch {
     return false;
   }
 }
 
-function markOnboardingCompleted(userId: string) {
+function markOnboardingCompleted() {
   if (typeof window === "undefined") {
     return;
   }
 
   try {
-    window.localStorage.setItem(getOnboardingStorageKey(userId), "true");
+    window.localStorage.setItem(onboardingStorageKey, "true");
   } catch {
     // Ignore storage failures so onboarding can still continue.
   }
 }
 
-function getPostAuthFlowStep(user: AuthenticatedUser): FlowStep {
-  return hasCompletedOnboarding(user.id) ? "goals" : "onboarding";
+function getInitialFlowStep(): FlowStep {
+  return getStoredAccessToken() || hasCompletedOnboarding() ? "auth" : "onboarding";
+}
+
+function getPostAuthFlowStep(): FlowStep {
+  return "goals";
 }
 
 function getGoalContent(goal: GoalId, language: Language) {
@@ -449,51 +476,115 @@ function getOnboardingContent(language: Language): OnboardingContent {
   const isArabic = language === "ar";
 
   return {
-    eyebrow: isArabic ? "جولة سريعة" : "Quick tour",
-    title: isArabic ? "ابدئي بجولة قصيرة" : "Start with a short onboarding",
+    eyebrow: isArabic ? "بداية موجّهة" : "Guided start",
+    title: isArabic ? "ابدئي بهدوء واتركي للتطبيق توجيه الباقي" : "Start calm, then let the app guide the rest",
     description: isArabic
-      ? "ثلاث شاشات قصيرة تشرح لك كيف يعمل الحجز الموجّه."
-      : "Three short screens show how the guided booking flow works.",
-    skip: isArabic ? "تخطي الآن" : "Skip for now",
-    next: isArabic ? "التالي" : "Next",
-    start: isArabic ? "ابدئي الرحلة" : "Start journey",
-    welcome: (name: string) => (isArabic ? `مرحباً ${name}، هذه جولة سريعة.` : `Hi ${name}, here’s the quick tour.`),
+      ? "هذه الجولة السريعة توضّح كيف ينقلك أناندا من النية إلى الحجز بدون تصفح طويل."
+      : "This short intro shows how Ananda moves you from intention to booking without making you browse everything first.",
+    helper: isArabic ? "أقل من دقيقة" : "Under a minute",
+    skip: isArabic ? "الانتقال لتسجيل الدخول" : "Skip to sign in",
+    next: isArabic ? "متابعة" : "Continue",
+    start: isArabic ? "الذهاب لتسجيل الدخول" : "Go to sign in",
+    reassurance: isArabic
+      ? "بعد هذه الجولة السريعة ستسجلين الدخول وتبدئين مباشرة في التدفق الموجّه."
+      : "After this quick tour, you’ll sign in and move straight into the guided flow.",
+    welcome: (name: string) => (isArabic ? `مرحباً ${name}، هذه أبسط بداية هادئة لك.` : `Hi ${name}, here’s the calmest way to get started.`),
     slides: [
       {
         id: "focus",
+        label: isArabic ? "النية" : "Intention",
         color: "#9277b3",
-        title: isArabic ? "اختاري ما تحتاجينه اليوم" : "Choose what you need today",
+        title: isArabic ? "ابدئي بهدف واحد واضح" : "Begin with one clear intention",
         description: isArabic
-          ? "سنبدأ بهدف بسيط حتى لا تضطري للبحث في كل شيء بنفسك."
-          : "We start with one simple goal so you do not have to search through everything yourself.",
+          ? "بدلاً من فتح قائمة مزدحمة، ستبدئين بما تريدينه اليوم."
+          : "Instead of opening a crowded catalog, you start with the feeling you want today.",
         points: [
-          isArabic ? "استرخاء أو قوة أو مرونة." : "Pick relax, strength, or flexibility.",
-          isArabic ? "ابدئي بسرعة وبدون ازدحام خيارات." : "Start quickly without a crowded list of options.",
+          isArabic ? "اختاري استرخاء أو قوة أو مرونة." : "Choose relax, strength, or flexibility.",
+          isArabic ? "قرار واحد بسيط الآن، والتفاصيل لاحقاً." : "One simple decision now, more detail later.",
         ],
+        previewTitle: isArabic ? "طرق شائعة للبدء" : "Popular ways to start",
+        previewCards: [
+          {
+            title: isArabic ? "استرخاء" : "Relax",
+            description: isArabic ? "هدوء وإعادة توازن" : "Slow down and reset",
+            accent: "#9277b3",
+          },
+          {
+            title: isArabic ? "قوة" : "Strength",
+            description: isArabic ? "نشاط وثبات" : "Feel steady and energized",
+            accent: "#be6d62",
+          },
+          {
+            title: isArabic ? "مرونة" : "Flexibility",
+            description: isArabic ? "فتح الجسم بسهولة" : "Open up and move easier",
+            accent: "#7f8f54",
+          },
+        ],
+        note: isArabic ? "يمكنك تغيير ذلك لاحقاً قبل الحجز." : "You can always adjust this before you book.",
       },
       {
         id: "match",
+        label: isArabic ? "المطابقة" : "Best fit",
         color: "#be6d62",
-        title: isArabic ? "شاهدي الحصص الأنسب لك" : "See the best class matches",
+        title: isArabic ? "شاهدي أفضل الحصص لك أولاً" : "See the best classes first",
         description: isArabic
-          ? "سيعرض لك التطبيق اقتراحات مناسبة ثم يوضّح المستوى والمدربة والوقت."
-          : "The app suggests classes that fit, then shows the level, teacher, and time clearly.",
+          ? "سيقوم التطبيق بتضييق الخيارات وعرض الأنسب لك قبل أي خطوة إضافية."
+          : "The app narrows the list for you and surfaces the clearest match before you do more work.",
         points: [
-          isArabic ? "اقتراحات مبنية على هدفك." : "Recommendations are based on your goal.",
-          isArabic ? "تفاصيل واضحة قبل الحجز." : "You get the key details before booking.",
+          isArabic ? "الحصص الأنسب تظهر أولاً." : "Best-fit classes come first.",
+          isArabic ? "المستوى والمدربة والموعد القادم تظهر بنظرة واحدة." : "Level, teacher, and next time are visible at a glance.",
         ],
+        previewTitle: isArabic ? "ما الذي سترينه مباشرة؟" : "What you’ll see right away",
+        previewCards: [
+          {
+            title: isArabic ? "المستوى" : "Level",
+            description: isArabic ? "واضح من البداية" : "Clear before you tap deeper",
+            accent: "#be6d62",
+          },
+          {
+            title: isArabic ? "المدربة" : "Teacher",
+            description: isArabic ? "من تقود الحصة" : "Who will guide the class",
+            accent: "#9277b3",
+          },
+          {
+            title: isArabic ? "الموعد القادم" : "Next time",
+            description: isArabic ? "أول موعد متاح" : "The first open session",
+            accent: "#7f8f54",
+          },
+        ],
+        note: isArabic ? "الهدف هنا بحث أقل وثقة أكبر." : "The goal is less searching and more confidence.",
       },
       {
         id: "book",
+        label: isArabic ? "الحجز" : "Booking",
         color: "#7f8f54",
-        title: isArabic ? "أكملي الحجز بسهولة" : "Finish the booking easily",
+        title: isArabic ? "انتقلي من الاختيار إلى الحجز في تدفّق هادئ" : "Move from choice to booking in one calm flow",
         description: isArabic
-          ? "بعد اختيار الحصة ستحددين الموعد والدفع ثم تحفظينها في التقويم."
-          : "After you choose a class, you pick a time, pay, and save it to your calendar.",
+          ? "بعد أن تجدي الحصة المناسبة، ستختارين الموعد وتدفعين وتحفظينها بدون تنقّل مربك."
+          : "Once a class feels right, you choose a time, pay, and save it without jumping around the app.",
         points: [
-          isArabic ? "اختاري حصة واحدة أو باقة." : "Choose one session or a package.",
-          isArabic ? "أضيفي الموعد للتقويم بعد التأكيد." : "Add the class to your calendar after confirmation.",
+          isArabic ? "اختاري جلسة واحدة أو باقة." : "Pick a session or package.",
+          isArabic ? "أكدي الحجز ثم أضيفيه إلى التقويم." : "Confirm, then add it to your calendar.",
         ],
+        previewTitle: isArabic ? "ما الذي يحدث بعد ذلك؟" : "What happens next",
+        previewCards: [
+          {
+            title: isArabic ? "الموعد" : "Time",
+            description: isArabic ? "اختاري الوقت الأنسب لك" : "Choose the slot that fits",
+            accent: "#7f8f54",
+          },
+          {
+            title: isArabic ? "الدفع" : "Payment",
+            description: isArabic ? "خطوة دفع واضحة واحدة" : "One clear payment step",
+            accent: "#be6d62",
+          },
+          {
+            title: isArabic ? "التقويم" : "Calendar",
+            description: isArabic ? "احفظي الحجز فوراً" : "Save the booking right away",
+            accent: "#9277b3",
+          },
+        ],
+        note: isArabic ? "بداية قصيرة الآن تجعل الباقي أخف وأسهل." : "A short setup now makes the rest feel lighter.",
       },
     ],
   };
@@ -631,11 +722,13 @@ function getCopy(language: Language) {
         ? "سجّلي الدخول أولاً، ثم سيأخذك التطبيق خلال خطوات موجّهة لاختيار أهدافك، واقتراح حصص مناسبة، وإتمام الحجز والدفع وإضافة الموعد للتقويم."
         : "Sign in first, then the app will guide you through your goals, suggested classes, booking, payment, and calendar handoff.",
       introWelcome: isArabic ? "مرحباً بعودتك" : "Welcome back",
-      introSubtitle: isArabic ? "سجّلي الدخول للمتابعة" : "Sign in to continue",
+      introSubtitle: isArabic ? "سجّلي الدخول لمتابعة رحلتك مع اليوغا" : "Login to continue your yoga journey",
       introPhoneCta: isArabic ? "تسجيل الدخول" : "Sign in",
       introOr: "OR",
       introSignUpPrompt: isArabic ? "ليس لديك حساب؟" : "Don’t have an account?",
       introSignUpAction: isArabic ? "إنشاء حساب" : "Sign up",
+      introForgotPassword: isArabic ? "نسيت كلمة المرور؟" : "Forgot Password",
+      introUsePhone: isArabic ? "استخدمي الجوال بدلاً من ذلك" : "Use phone instead",
       introSignInHint: isArabic ? "سننقلك إلى خطوات الحجز الموجّهة بعد تسجيل الدخول." : "You’ll continue into the guided booking flow after signing in.",
       stats: {
         guidedLabel: isArabic ? "تدفق موجّه" : "Guided flow",
@@ -701,6 +794,10 @@ function getCopy(language: Language) {
         ? "اختاري هدفاً واحداً أو أكثر، وسنقترح لك حصصاً مناسبة بناءً على إجاباتك."
         : "Choose one or more goals, and we’ll suggest classes that match what you need right now.",
       welcome: (name: string) => (isArabic ? `مرحباً ${name}، لنبدأ بتوجيهك.` : `Hi ${name}, let’s guide your booking.`),
+      browseAllTitle: isArabic ? "عرض كل الحصص والمواعيد" : "View all classes & schedule",
+      browseAllDescription: isArabic
+        ? "تصفحي جميع الحصص واعرفي الموعد القادم لكل حصة قبل الاختيار."
+        : "Browse every class and see its next session before you choose.",
       cta: isArabic ? "اعرضي الحصص المقترحة" : "Show recommended classes",
     },
     recommendations: {
@@ -709,8 +806,14 @@ function getCopy(language: Language) {
       description: isArabic
         ? "اختاري الحصة التي تبدو الأنسب لك، ثم سننتقل إلى التفاصيل والمواعيد."
         : "Pick the class that feels right, then move into details and scheduling.",
+      allEyebrow: isArabic ? "كل الحصص" : "All classes",
+      allTitle: isArabic ? "تصفحي كل الحصص المتاحة" : "Browse every available class",
+      allDescription: isArabic
+        ? "شاهدي جميع الحصص مع أقرب موعد متاح لكل واحدة، ثم اختاري ما يناسبك."
+        : "See every class with its next available session, then choose what fits.",
       cta: isArabic ? "عرض تفاصيل الحصة" : "See class details",
       noResults: isArabic ? "لم نجد اقتراحات جاهزة لهذه التفضيلات. جرّبي تغيير الأهداف." : "No matching suggestions yet. Try adjusting your goals.",
+      allEmpty: isArabic ? "لا توجد حصص متاحة حالياً." : "No classes are available right now.",
       matchPrefix: isArabic ? "مطابقة لـ" : "Match for",
       nextSession: isArabic ? "أقرب موعد" : "Next session",
     },
@@ -761,14 +864,21 @@ function getCopy(language: Language) {
       outlookCalendar: isArabic ? "فتح Outlook Calendar" : "Open Outlook Calendar",
       another: isArabic ? "احجزي حصة أخرى" : "Book another class",
     },
+    navigation: {
+      home: isArabic ? "الرئيسية" : "Home",
+      schedule: isArabic ? "المواعيد" : "Schedule",
+      community: isArabic ? "المجتمع" : "Community",
+      profile: isArabic ? "الملف" : "Profile",
+    },
   };
 }
 
 function App() {
+  const mainContentRef = useRef<HTMLElement | null>(null);
   const [language, setLanguage] = useState<Language>("en");
-  const [flowStep, setFlowStep] = useState<FlowStep>("auth");
+  const [flowStep, setFlowStep] = useState<FlowStep>(() => getInitialFlowStep());
   const [liveSessions, setLiveSessions] = useState<ScheduledSession[]>(seededSessions);
-  const [authMode, setAuthMode] = useState<AuthMode>("signup");
+  const [authMode, setAuthMode] = useState<AuthMode>("signin");
   const [authStage, setAuthStage] = useState<"intro" | "form">("intro");
   const [phoneStep, setPhoneStep] = useState<PhoneStep>("enter");
   const [authFormState, setAuthFormState] = useState<AuthFormState>(defaultAuthFormState);
@@ -779,6 +889,7 @@ function App() {
   const [pendingOtpChallengeId, setPendingOtpChallengeId] = useState<string | null>(null);
   const [onboardingStepIndex, setOnboardingStepIndex] = useState(0);
   const [selectedGoals, setSelectedGoals] = useState<GoalId[]>([]);
+  const [browseAllClasses, setBrowseAllClasses] = useState(false);
   const [selectedClassId, setSelectedClassId] = useState("");
   const [selectedSessionId, setSelectedSessionId] = useState("");
   const [selectedPackageId, setSelectedPackageId] = useState("drop-in");
@@ -818,7 +929,7 @@ function App() {
 
         setAuthUser(user);
         setOnboardingStepIndex(0);
-        setFlowStep(getPostAuthFlowStep(user));
+        setFlowStep(getPostAuthFlowStep());
         setAuthStage("intro");
         setPhoneStep("enter");
         setAuthNotice(null);
@@ -856,6 +967,10 @@ function App() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    mainContentRef.current?.scrollTo({ top: 0, behavior: "auto" });
+  }, [authStage, browseAllClasses, flowStep, onboardingStepIndex]);
 
   const recommendedClasses = useMemo<RecommendedClass[]>(() => {
     if (selectedGoals.length === 0) {
@@ -906,6 +1021,62 @@ function App() {
       .sort((a, b) => b.score - a.score || sessionSort(a.nextSession, b.nextSession))
       .slice(0, 4);
   }, [liveSessions, selectedGoals]);
+
+  const allClassOptions = useMemo<RecommendedClass[]>(() => {
+    return yogaClasses
+      .flatMap((yogaClass) => {
+        const classSessions = liveSessions
+          .filter((session) => session.classId === yogaClass.id && session.status !== "cancelled")
+          .sort(sessionSort);
+
+        if (classSessions.length === 0) {
+          return [];
+        }
+
+        const nextOpenSession = classSessions.find((session) => getSessionSnapshot(session).remaining > 0);
+        const nextSession = nextOpenSession ?? classSessions[0];
+        return [
+          {
+            yogaClass,
+            matchingGoals: [],
+            nextSession,
+            classSessions,
+            score: 0,
+          },
+        ];
+      })
+      .sort((a, b) => sessionSort(a.nextSession, b.nextSession));
+  }, [liveSessions]);
+
+  const visibleClassOptions = browseAllClasses ? allClassOptions : recommendedClasses;
+  const memberFirstName = authUser ? getFirstName(authUser.name) : isArabic ? "صديقتي" : "friend";
+  const dashboardSpotlight =
+    selectedGoals.length > 0 && recommendedClasses.length > 0
+      ? recommendedClasses[0]
+      : allClassOptions.length > 0
+        ? allClassOptions[0]
+        : null;
+  const dashboardUpcomingSession = dashboardSpotlight ? getSessionSnapshot(dashboardSpotlight.nextSession) : null;
+  const dashboardProgressCompleted = Math.max(
+    (selectedGoals.length > 0 ? 1 : 0) + (selectedClassId ? 1 : 0) + (confirmedBooking ? 1 : 0),
+    1,
+  );
+  const dashboardProgressTotal = 3;
+  const dashboardProgressPercent = (dashboardProgressCompleted / dashboardProgressTotal) * 100;
+  const dashboardFocusSummary =
+    selectedGoals.length > 0
+      ? selectedGoals.map((goal) => getGoalContent(goal, language).title).join(" · ")
+      : isArabic
+        ? "اختاري هدفك اليوم لنرتب لك أفضل المسارات."
+        : "Choose your focus today and we’ll line up the best path.";
+  const directoryDays = Array.from(
+    new Set(
+      liveSessions
+        .filter((session) => session.status !== "cancelled")
+        .sort(sessionSort)
+        .map((session) => session.date),
+    ),
+  ).slice(0, 5);
 
   const selectedClass = useMemo(() => {
     return yogaClasses.find((yogaClass) => yogaClass.id === selectedClassId) ?? null;
@@ -980,6 +1151,7 @@ function App() {
   function resetJourney() {
     setOnboardingStepIndex(0);
     setSelectedGoals([]);
+    setBrowseAllClasses(false);
     setSelectedClassId("");
     setSelectedSessionId("");
     setSelectedPackageId("drop-in");
@@ -1020,7 +1192,7 @@ function App() {
     setPendingOtpChallengeId(null);
     setAuthNotice(null);
     setOnboardingStepIndex(0);
-    setFlowStep(getPostAuthFlowStep(user));
+    setFlowStep(getPostAuthFlowStep());
   }
 
   async function handleSocialLogin(provider: SocialProvider) {
@@ -1100,6 +1272,38 @@ function App() {
               password: authFormState.password,
               preferredLanguage: language,
             });
+
+      completeAuth(response.user, response.session.accessToken);
+    } catch (error) {
+      setAuthNotice({
+        tone: "warning",
+        text: getAuthErrorMessage(
+          error,
+          isArabic ? "تعذر إكمال تسجيل الدخول الآن." : "Could not finish signing in right now.",
+        ),
+      });
+    } finally {
+      setAuthPending(false);
+    }
+  }
+
+  async function handleIntroSignIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!authFormState.email || !authFormState.password) {
+      setAuthNotice({ tone: "warning", text: copy.auth.notices.missingSignIn });
+      return;
+    }
+
+    setAuthPending(true);
+    setAuthNotice(null);
+
+    try {
+      const response = await authApi.signIn({
+        email: authFormState.email,
+        password: authFormState.password,
+        preferredLanguage: language,
+      });
 
       completeAuth(response.user, response.session.accessToken);
     } catch (error) {
@@ -1221,7 +1425,7 @@ function App() {
       clearStoredAccessToken();
       setAuthUser(null);
       resetJourney();
-      setAuthMode("signup");
+      setAuthMode("signin");
       setAuthStage("intro");
       setPhoneStep("enter");
       setPendingOtpChallengeId(null);
@@ -1232,16 +1436,11 @@ function App() {
     }
   }
 
-  async function handleIntroPhoneSignIn() {
-    if (!authFormState.phone) {
-      setAuthNotice({ tone: "warning", text: copy.auth.notices.phoneMissing });
-      setAuthMode("phone");
-      setAuthStage("form");
-      setPhoneStep("enter");
-      return;
-    }
-
-    await requestOtpChallenge();
+  function handleIntroPhoneSignIn() {
+    setAuthMode("phone");
+    setAuthStage("form");
+    setPhoneStep("enter");
+    setAuthNotice(null);
   }
 
   function toggleGoal(goalId: GoalId) {
@@ -1251,12 +1450,25 @@ function App() {
   }
 
   function handleGoalsContinue() {
+    setBrowseAllClasses(false);
     if (recommendedClasses.length > 0) {
       setSelectedClassId(recommendedClasses[0].yogaClass.id);
     } else {
       setSelectedClassId("");
     }
 
+    setSelectedSessionId("");
+    setSelectedPaymentMethod("");
+    setFlowStep("recommendations");
+  }
+
+  function handleViewAllClasses() {
+    setBrowseAllClasses(true);
+    if (allClassOptions.length > 0) {
+      setSelectedClassId(allClassOptions[0].yogaClass.id);
+    } else {
+      setSelectedClassId("");
+    }
     setSelectedSessionId("");
     setSelectedPaymentMethod("");
     setFlowStep("recommendations");
@@ -1349,14 +1561,37 @@ function App() {
   }
 
   function handleFinishOnboarding() {
+    markOnboardingCompleted();
+    setOnboardingStepIndex(0);
     if (!authUser) {
+      setAuthStage("intro");
+      setFlowStep("auth");
+      return;
+    }
+    setOnboardingStepIndex(0);
+    setFlowStep("goals");
+  }
+
+  function handleBottomTabSelect(tab: BottomTabId) {
+    if (tab === "home") {
+      setBrowseAllClasses(false);
+      setSelectedSessionId("");
+      setSelectedPaymentMethod("");
+      setConfirmedBooking(null);
       setFlowStep("goals");
       return;
     }
 
-    markOnboardingCompleted(authUser.id);
-    setOnboardingStepIndex(0);
-    setFlowStep("goals");
+    if (tab === "schedule") {
+      setBrowseAllClasses(true);
+      if (!selectedClassId && allClassOptions[0]) {
+        setSelectedClassId(allClassOptions[0].yogaClass.id);
+      }
+      setSelectedSessionId("");
+      setSelectedPaymentMethod("");
+      setConfirmedBooking(null);
+      setFlowStep("recommendations");
+    }
   }
 
   function handleOnboardingContinue() {
@@ -1401,7 +1636,7 @@ function App() {
   }
 
   const recommendationSelection = selectedClass
-    ? recommendedClasses.find((item) => item.yogaClass.id === selectedClass.id) ?? null
+    ? visibleClassOptions.find((item) => item.yogaClass.id === selectedClass.id) ?? null
     : null;
   const selectedSessionSnapshot = selectedSession ? getSessionSnapshot(selectedSession) : null;
   const selectedInstructor = selectedSession
@@ -1409,6 +1644,24 @@ function App() {
     : selectedClassSessions[0]
       ? instructorMap[selectedClassSessions[0].instructorId]
       : null;
+  const nextDetailSession = selectedClassSessions[0] ? getSessionSnapshot(selectedClassSessions[0]) : null;
+  const detailBenefitGoals =
+    recommendationSelection?.matchingGoals && recommendationSelection.matchingGoals.length > 0
+      ? recommendationSelection.matchingGoals
+      : browseAllClasses
+        ? []
+        : selectedGoals;
+  const detailBenefitCards = detailBenefitGoals.map((goal) => {
+    const Icon = goal === "relax" ? Flower2 : goal === "strength" ? Activity : BookOpen;
+    const accent = goalOptions.find((option) => option.id === goal)?.color ?? "#9277b3";
+
+    return {
+      Icon,
+      accent,
+      title: getGoalContent(goal, language).title,
+      description: getGoalBenefits([goal], language)[0],
+    };
+  });
   const currentOnboardingSlide = onboarding.slides[onboardingStepIndex] ?? onboarding.slides[0];
   const visibleAuthNotice =
     authStage === "form" &&
@@ -1419,6 +1672,16 @@ function App() {
       : authNotice;
   const showAuthLoading = authInitializing && flowStep === "auth";
   const showIntroAuth = !showAuthLoading && flowStep === "auth" && authStage === "intro";
+  const showBottomTabBar = Boolean(authUser) && flowStep !== "auth" && flowStep !== "onboarding";
+  const activeBottomTab: BottomTabId =
+    browseAllClasses ||
+    flowStep === "recommendations" ||
+    flowStep === "details" ||
+    flowStep === "schedule" ||
+    flowStep === "payment" ||
+    flowStep === "confirmation"
+      ? "schedule"
+      : "home";
   const authScreen =
     flowStep !== "auth" ? null : showAuthLoading ? (
       <section className="screen-section">
@@ -1442,38 +1705,69 @@ function App() {
         <div className="intro-stack">
           <div className="intro-brand-block">
             <img className="intro-logo-image" src={anandaLogoUrl} alt={copy.topbar.title} />
-            <div className="intro-brand-copy">
-              <strong>{copy.topbar.title}</strong>
-              <span>{isArabic ? "استوديو يوغا" : "Yoga Studio"}</span>
-            </div>
           </div>
 
           <div className="intro-copy">
             <h1>{copy.auth.introWelcome}</h1>
             <p>{copy.auth.introSubtitle}</p>
           </div>
-
-          <div className="intro-phone-panel">
-            <label className="intro-phone-field">
-              <span className="sr-only">{copy.auth.fields.phone}</span>
-              <span className="intro-phone-prefix">+966</span>
+          <form className="intro-auth-card" onSubmit={handleIntroSignIn}>
+            <label className="intro-input-field">
+              <span className="sr-only">{copy.auth.fields.email}</span>
+              <span className="intro-input-icon">
+                <Mail size={18} />
+              </span>
               <input
-                type="tel"
-                value={authFormState.phone}
-                placeholder={copy.auth.placeholders.phone.replace("+966 ", "")}
+                type="email"
+                value={authFormState.email}
+                placeholder={copy.auth.placeholders.email}
                 disabled={authActionDisabled}
-                onChange={(event) => handleAuthInputChange("phone", event)}
+                onChange={(event) => handleAuthInputChange("email", event)}
               />
             </label>
-            <button
-              type="button"
-              className="primary-button full-width intro-signin-button"
-              onClick={handleIntroPhoneSignIn}
-              disabled={authActionDisabled}
-            >
-              {copy.auth.introPhoneCta}
+            <label className="intro-input-field">
+              <span className="sr-only">{copy.auth.fields.password}</span>
+              <span className="intro-input-icon">
+                <Lock size={18} />
+              </span>
+              <input
+                type="password"
+                value={authFormState.password}
+                placeholder={copy.auth.placeholders.passwordEnter}
+                disabled={authActionDisabled}
+                onChange={(event) => handleAuthInputChange("password", event)}
+              />
+            </label>
+            <div className="intro-inline-actions">
+              <button
+                type="button"
+                className="inline-link-button muted-link-button"
+                onClick={() =>
+                  setAuthNotice({
+                    tone: "warning",
+                    text: isArabic
+                      ? "استخدمي دخول الجوال أو أنشئي حساباً جديداً في هذه النسخة التجريبية."
+                      : "Use phone sign-in or create a new account in this demo.",
+                  })
+                }
+                disabled={authActionDisabled}
+              >
+                {copy.auth.introForgotPassword}
+              </button>
+              <button
+                type="button"
+                className="inline-link-button"
+                onClick={handleIntroPhoneSignIn}
+                disabled={authActionDisabled}
+              >
+                {copy.auth.introUsePhone}
+              </button>
+            </div>
+            <button type="submit" className="primary-button full-width intro-signin-button" disabled={authActionDisabled}>
+              <span>{copy.auth.introPhoneCta}</span>
+              <ArrowRight size={18} />
             </button>
-          </div>
+          </form>
 
           <div className="intro-divider" aria-hidden="true">
             <span>{copy.auth.introOr}</span>
@@ -1495,8 +1789,6 @@ function App() {
               </button>
             ))}
           </div>
-
-          <p className="intro-signin-hint">{copy.auth.introSignInHint}</p>
 
           <div className="intro-signup-row">
             <span>{copy.auth.introSignUpPrompt}</span>
@@ -1527,6 +1819,7 @@ function App() {
           type="button"
           className="back-button auth-entry-back"
           onClick={() => {
+            setAuthMode("signin");
             setAuthStage("intro");
             setAuthNotice(null);
           }}
@@ -1821,7 +2114,10 @@ function App() {
             </header>
           )}
 
-          <main className={`app-main ${showIntroAuth || showAuthLoading ? "intro-main" : ""}`}>
+          <main
+            ref={mainContentRef}
+            className={`app-main ${showIntroAuth || showAuthLoading ? "intro-main" : ""} ${showBottomTabBar ? "has-bottom-tabs" : ""}`}
+          >
             {authScreen}
             {flowStep === "onboarding" ? (
               <section className="screen-section">
@@ -1831,52 +2127,117 @@ function App() {
                   label={onboarding.eyebrow}
                   title={onboarding.title}
                   description={onboarding.description}
-                  stepLabel={copy.common.stepLabel(onboardingStepIndex + 1, onboarding.slides.length)}
+                  stepLabel={onboarding.helper}
                   onBack={onboardingStepIndex > 0 ? handleOnboardingBack : undefined}
                   backLabel={copy.common.back}
+                  hideTrack
                 />
 
-                <div className="screen-card onboarding-card">
+                <div
+                  className="screen-card onboarding-card"
+                  style={{
+                    background: `linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, ${currentOnboardingSlide.color}12 100%)`,
+                  }}
+                >
                   {authUser ? <div className="welcome-pill">{onboarding.welcome(authUser.name)}</div> : null}
 
-                  <div className="onboarding-hero">
-                    <span
-                      className="onboarding-icon"
-                      style={{
-                        backgroundColor: `${currentOnboardingSlide.color}20`,
-                        color: currentOnboardingSlide.color,
-                      }}
-                    >
-                      {renderOnboardingIcon(currentOnboardingSlide.id)}
-                    </span>
+                  <div className="onboarding-stepper" aria-label={copy.common.stepLabel(onboardingStepIndex + 1, onboarding.slides.length)}>
+                    {onboarding.slides.map((slide, index) => {
+                      const isActive = index === onboardingStepIndex;
 
-                    <div className="onboarding-copy">
-                      <h3>{currentOnboardingSlide.title}</h3>
-                      <p>{currentOnboardingSlide.description}</p>
+                      return (
+                        <button
+                          key={slide.id}
+                          type="button"
+                          className={`onboarding-step-tab ${isActive ? "is-active" : ""}`}
+                          onClick={() => setOnboardingStepIndex(index)}
+                          aria-current={isActive ? "step" : undefined}
+                          style={
+                            isActive
+                              ? {
+                                  background: `${slide.color}16`,
+                                  boxShadow: `inset 0 0 0 1px ${slide.color}28`,
+                                }
+                              : undefined
+                          }
+                        >
+                          <span
+                            className="onboarding-step-index"
+                            style={isActive ? { backgroundColor: slide.color, color: "#fff" } : undefined}
+                          >
+                            {index + 1}
+                          </span>
+                          <span className="onboarding-step-label">{slide.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="onboarding-spotlight">
+                    <div className="onboarding-hero">
+                      <span
+                        className="onboarding-icon"
+                        style={{
+                          backgroundColor: `${currentOnboardingSlide.color}20`,
+                          color: currentOnboardingSlide.color,
+                        }}
+                      >
+                        {renderOnboardingIcon(currentOnboardingSlide.id)}
+                      </span>
+
+                      <div className="onboarding-copy">
+                        <span
+                          className="onboarding-kicker"
+                          style={{
+                            backgroundColor: `${currentOnboardingSlide.color}18`,
+                            color: currentOnboardingSlide.color,
+                          }}
+                        >
+                          {currentOnboardingSlide.label}
+                        </span>
+                        <h3>{currentOnboardingSlide.title}</h3>
+                        <p>{currentOnboardingSlide.description}</p>
+                      </div>
+                    </div>
+
+                    <div className="bullet-list">
+                      {currentOnboardingSlide.points.map((point) => (
+                        <div key={point} className="bullet-item">
+                          <Check size={16} />
+                          <span>{point}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
 
-                  <div className="bullet-list">
-                    {currentOnboardingSlide.points.map((point) => (
-                      <div key={point} className="bullet-item">
-                        <Check size={16} />
-                        <span>{point}</span>
-                      </div>
-                    ))}
+                  <div className="onboarding-preview">
+                    <div className="onboarding-preview-header">
+                      <strong>{currentOnboardingSlide.previewTitle}</strong>
+                      <span>{currentOnboardingSlide.note}</span>
+                    </div>
+
+                    <div className="onboarding-preview-grid">
+                      {currentOnboardingSlide.previewCards.map((card) => {
+                        const accent = card.accent ?? currentOnboardingSlide.color;
+
+                        return (
+                          <div
+                            key={card.title}
+                            className="onboarding-preview-card"
+                            style={{
+                              background: `${accent}12`,
+                              borderColor: `${accent}22`,
+                            }}
+                          >
+                            <strong>{card.title}</strong>
+                            <p>{card.description}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  <div
-                    className="onboarding-progress-dots"
-                    aria-label={copy.common.stepLabel(onboardingStepIndex + 1, onboarding.slides.length)}
-                  >
-                    {onboarding.slides.map((slide, index) => (
-                      <span
-                        key={slide.id}
-                        className={`onboarding-dot ${index === onboardingStepIndex ? "is-active" : ""}`}
-                        style={index === onboardingStepIndex ? { backgroundColor: slide.color } : undefined}
-                      />
-                    ))}
-                  </div>
+                  <div className="onboarding-footer-note">{onboarding.reassurance}</div>
                 </div>
 
                 <div className="step-footer">
@@ -1900,9 +2261,116 @@ function App() {
                   description={copy.goals.description}
                   stepLabel={copy.common.stepLabel(progressIndex, guidedSteps.length)}
                 />
+                <div className="screen-card dashboard-card">
+                  <div className="dashboard-card-topline">
+                    <div>
+                      <span className="eyebrow">{isArabic ? "لوحة اليوم" : "Today at Ananda"}</span>
+                      <h3>{isArabic ? `أهلاً ${memberFirstName}` : `Hi, ${memberFirstName}`}</h3>
+                      <p>{dashboardFocusSummary}</p>
+                    </div>
+                    <span className="dashboard-icon-chip" aria-hidden="true">
+                      <Bell size={18} />
+                    </span>
+                  </div>
 
-                <div className="screen-card">
-                  {authUser ? <div className="welcome-pill">{copy.goals.welcome(authUser.name)}</div> : null}
+                  <div className="dashboard-highlight-card">
+                    <div className="dashboard-highlight-copy">
+                      <span>{isArabic ? "تقدمك في التدفق الموجّه" : "Guided flow progress"}</span>
+                      <strong>
+                        {isArabic
+                          ? `${formatCount(dashboardProgressCompleted, language)} من ${formatCount(
+                              dashboardProgressTotal,
+                              language,
+                            )} جاهزة`
+                          : `${dashboardProgressCompleted} of ${dashboardProgressTotal} steps ready`}
+                      </strong>
+                      <p>
+                        {selectedGoals.length > 0
+                          ? isArabic
+                            ? "تم حفظ نيتك، والخطوة التالية هي مشاهدة الحصص المناسبة لك."
+                            : "Your focus is saved. Next, we’ll show the classes that fit it best."
+                          : isArabic
+                            ? "ابدئي باختيار هدفك اليوم أو افتحي قائمة كل الحصص مباشرة."
+                            : "Start with your focus today, or jump straight into the full class list."}
+                      </p>
+                    </div>
+                    <div className="dashboard-progress-orb">
+                      <strong>{Math.round(dashboardProgressPercent)}%</strong>
+                      <span>{isArabic ? "جاهز" : "ready"}</span>
+                    </div>
+                  </div>
+
+                  <div className="dashboard-progress-bar" aria-hidden="true">
+                    <span style={{ width: `${dashboardProgressPercent}%` }} />
+                  </div>
+
+                  <div className="dashboard-shortcuts">
+                    <button
+                      type="button"
+                      className="dashboard-shortcut is-active"
+                      onClick={() => {
+                        setBrowseAllClasses(false);
+                        setFlowStep("goals");
+                      }}
+                    >
+                      <BookOpen size={16} />
+                      <span>{isArabic ? "التدفق الموجّه" : "Guided path"}</span>
+                    </button>
+                    <button type="button" className="dashboard-shortcut" onClick={handleViewAllClasses}>
+                      <CalendarDays size={16} />
+                      <span>{isArabic ? "كل الحصص" : "All classes"}</span>
+                    </button>
+                    <div className="dashboard-shortcut is-muted">
+                      <Bookmark size={16} />
+                      <span>{isArabic ? "مفضلاتك" : "Saved"}</span>
+                    </div>
+                  </div>
+
+                  {dashboardUpcomingSession ? (
+                    <div className="dashboard-upcoming-card">
+                      <div>
+                        <span className="eyebrow">{isArabic ? "القادم في الاستوديو" : "Up next at the studio"}</span>
+                        <strong>
+                          {isArabic ? dashboardUpcomingSession.yogaClass.nameAr : dashboardUpcomingSession.yogaClass.name}
+                        </strong>
+                        <p>
+                          {isArabic ? dashboardUpcomingSession.instructor.nameAr : dashboardUpcomingSession.instructor.name}
+                          {` · ${formatDuration(dashboardUpcomingSession.yogaClass.duration, language)}`}
+                        </p>
+                      </div>
+                      <div className="dashboard-upcoming-meta">
+                        <span>
+                          <CalendarDays size={15} />
+                          {formatDate(dashboardUpcomingSession.date, language)}
+                        </span>
+                        <span>
+                          <Clock3 size={15} />
+                          {formatTime(
+                            dashboardUpcomingSession.date,
+                            dashboardUpcomingSession.startTime,
+                            language,
+                          )}
+                        </span>
+                        <span className="meta-pill muted">
+                          {getAvailabilityLabel(dashboardUpcomingSession, language)}
+                        </span>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="screen-card goals-panel">
+                  <div className="goals-panel-header">
+                    <div>
+                      <span className="eyebrow">{isArabic ? "اختيار اليوم" : "Today’s focus"}</span>
+                      <h3>{isArabic ? "اختاري نيتك" : "Choose your focus"}</h3>
+                    </div>
+                    <p>
+                      {isArabic
+                        ? "سنستخدم اختيارك لترتيب الحصص الأنسب أولاً."
+                        : "We’ll use this to rank the classes that fit you first."}
+                    </p>
+                  </div>
                   <div className="goal-grid">
                     {goalOptions.map((goal) => {
                       const goalCopy = getGoalContent(goal.id, language);
@@ -1925,6 +2393,19 @@ function App() {
                         </button>
                       );
                     })}
+                    <button
+                      type="button"
+                      className="choice-card browse-all-card"
+                      onClick={handleViewAllClasses}
+                    >
+                      <span className="goal-icon" style={{ backgroundColor: "rgba(111, 132, 166, 0.16)", color: "#6f84a6" }}>
+                        <Clock3 size={18} />
+                      </span>
+                      <div>
+                        <strong>{copy.goals.browseAllTitle}</strong>
+                        <p>{copy.goals.browseAllDescription}</p>
+                      </div>
+                    </button>
                   </div>
                 </div>
 
@@ -1946,62 +2427,139 @@ function App() {
                 <StepHeader
                   index={progressIndex}
                   total={guidedSteps.length}
-                  label={copy.recommendations.eyebrow}
-                  title={copy.recommendations.title}
-                  description={copy.recommendations.description}
+                  label={browseAllClasses ? copy.recommendations.allEyebrow : copy.recommendations.eyebrow}
+                  title={browseAllClasses ? copy.recommendations.allTitle : copy.recommendations.title}
+                  description={browseAllClasses ? copy.recommendations.allDescription : copy.recommendations.description}
                   stepLabel={copy.common.stepLabel(progressIndex, guidedSteps.length)}
                   onBack={goBack}
                   backLabel={copy.common.back}
                 />
+                {visibleClassOptions.length > 0 ? (
+                  browseAllClasses ? (
+                    <div className="screen-card class-directory-card">
+                      <div className="class-directory-header">
+                        <div>
+                          <span className="eyebrow">{isArabic ? "هذا الأسبوع" : "This week"}</span>
+                          <h3>{copy.recommendations.allTitle}</h3>
+                        </div>
+                        <div className="directory-filter-chip">
+                          <SlidersHorizontal size={16} />
+                          <span>{isArabic ? "كل المستويات" : "All levels"}</span>
+                        </div>
+                      </div>
 
-                {recommendedClasses.length > 0 ? (
-                  <div className="card-stack">
-                    {recommendedClasses.map((recommendation) => {
-                      const snapshot = getSessionSnapshot(recommendation.nextSession);
-                      const matches = recommendation.matchingGoals.map((goal) => getGoalContent(goal, language).title);
-                      const isSelected = selectedClassId === recommendation.yogaClass.id;
+                      <div className="directory-day-strip" aria-hidden="true">
+                        {directoryDays.map((date, index) => {
+                          const isActive =
+                            recommendationSelection?.nextSession.date === date || (!recommendationSelection && index === 0);
 
-                      return (
-                        <button
-                          key={recommendation.yogaClass.id}
-                          type="button"
-                          className={`screen-card recommendation-card ${isSelected ? "is-selected" : ""}`}
-                          onClick={() => handleChooseClass(recommendation.yogaClass.id)}
-                        >
-                          <div className="choice-topline">
-                            <span className="meta-pill">{getCategoryLabel(recommendation.yogaClass.category, language)}</span>
-                            <span className="meta-pill muted">{getAvailabilityLabel(snapshot, language)}</span>
-                          </div>
-                          <h3>{isArabic ? recommendation.yogaClass.nameAr : recommendation.yogaClass.name}</h3>
-                          <p>{getClassDescription(recommendation.yogaClass, language)}</p>
-                          <div className="match-chip-row">
-                            {matches.map((match) => (
-                              <span key={match} className="match-chip">
-                                {copy.recommendations.matchPrefix} {match}
-                              </span>
-                            ))}
-                          </div>
-                          <div className="summary-grid compact">
-                            <SummaryRow
-                              label={copy.recommendations.nextSession}
-                              value={`${formatDate(snapshot.date, language)} · ${formatTime(snapshot.date, snapshot.startTime, language)}`}
-                            />
-                            <SummaryRow
-                              label={copy.common.difficulty}
-                              value={getDifficultyLabel(recommendation.yogaClass.difficulty, language)}
-                            />
-                            <SummaryRow
-                              label={copy.common.price}
-                              value={formatCurrency(recommendation.yogaClass.price, language)}
-                            />
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                          return (
+                            <div key={date} className={`directory-day-pill ${isActive ? "is-active" : ""}`}>
+                              <strong>{formatDate(date, language, { weekday: "short" })}</strong>
+                              <span>{formatDate(date, language, { day: "numeric", month: "short" })}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="class-directory-list">
+                        {visibleClassOptions.map((recommendation) => {
+                          const snapshot = getSessionSnapshot(recommendation.nextSession);
+                          const isSelected = selectedClassId === recommendation.yogaClass.id;
+
+                          return (
+                            <button
+                              key={recommendation.yogaClass.id}
+                              type="button"
+                              className={`class-directory-row ${isSelected ? "is-selected" : ""}`}
+                              onClick={() => handleChooseClass(recommendation.yogaClass.id)}
+                            >
+                              <span className="class-directory-thumb" aria-hidden="true" />
+                              <div className="class-directory-copy">
+                                <div className="class-directory-topline">
+                                  <strong>{isArabic ? recommendation.yogaClass.nameAr : recommendation.yogaClass.name}</strong>
+                                  <span className="class-directory-price">
+                                    {formatCurrency(recommendation.yogaClass.price, language)}
+                                  </span>
+                                </div>
+                                <p>
+                                  {getCategoryLabel(recommendation.yogaClass.category, language)} ·{" "}
+                                  {getDifficultyLabel(recommendation.yogaClass.difficulty, language)}
+                                </p>
+                                <div className="class-directory-meta">
+                                  <span>
+                                    <CalendarDays size={15} />
+                                    {formatDate(snapshot.date, language)}
+                                  </span>
+                                  <span>
+                                    <Clock3 size={15} />
+                                    {formatTime(snapshot.date, snapshot.startTime, language)}
+                                  </span>
+                                </div>
+                                <div className="class-directory-meta">
+                                  <span>
+                                    <Users size={15} />
+                                    {isArabic ? snapshot.instructor.nameAr : snapshot.instructor.name}
+                                  </span>
+                                  <span className="meta-pill muted">{getAvailabilityLabel(snapshot, language)}</span>
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="card-stack">
+                      {visibleClassOptions.map((recommendation) => {
+                        const snapshot = getSessionSnapshot(recommendation.nextSession);
+                        const matches = recommendation.matchingGoals.map((goal) => getGoalContent(goal, language).title);
+                        const isSelected = selectedClassId === recommendation.yogaClass.id;
+
+                        return (
+                          <button
+                            key={recommendation.yogaClass.id}
+                            type="button"
+                            className={`screen-card recommendation-card ${isSelected ? "is-selected" : ""}`}
+                            onClick={() => handleChooseClass(recommendation.yogaClass.id)}
+                          >
+                            <div className="choice-topline">
+                              <span className="meta-pill">{getCategoryLabel(recommendation.yogaClass.category, language)}</span>
+                              <span className="meta-pill muted">{getAvailabilityLabel(snapshot, language)}</span>
+                            </div>
+                            <h3>{isArabic ? recommendation.yogaClass.nameAr : recommendation.yogaClass.name}</h3>
+                            <p>{getClassDescription(recommendation.yogaClass, language)}</p>
+                            {matches.length > 0 ? (
+                              <div className="match-chip-row">
+                                {matches.map((match) => (
+                                  <span key={match} className="match-chip">
+                                    {copy.recommendations.matchPrefix} {match}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : null}
+                            <div className="summary-grid compact">
+                              <SummaryRow
+                                label={copy.recommendations.nextSession}
+                                value={`${formatDate(snapshot.date, language)} · ${formatTime(snapshot.date, snapshot.startTime, language)}`}
+                              />
+                              <SummaryRow
+                                label={copy.common.difficulty}
+                                value={getDifficultyLabel(recommendation.yogaClass.difficulty, language)}
+                              />
+                              <SummaryRow
+                                label={copy.common.price}
+                                value={formatCurrency(recommendation.yogaClass.price, language)}
+                              />
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )
                 ) : (
                   <div className="screen-card empty-card">
-                    <p>{copy.recommendations.noResults}</p>
+                    <p>{browseAllClasses ? copy.recommendations.allEmpty : copy.recommendations.noResults}</p>
                   </div>
                 )}
 
@@ -2031,36 +2589,81 @@ function App() {
                   backLabel={copy.common.back}
                 />
 
-                <div className="screen-card">
-                  <div className="choice-topline">
-                    <span className="meta-pill">{getCategoryLabel(selectedClass.category, language)}</span>
-                    <span className="meta-pill muted">{getDifficultyLabel(selectedClass.difficulty, language)}</span>
+                <div className="screen-card detail-hero-card">
+                  <div className="detail-hero-toolbar">
+                    <div className="detail-chip-row">
+                      <span className="meta-pill">{getCategoryLabel(selectedClass.category, language)}</span>
+                      <span className="meta-pill muted">{getDifficultyLabel(selectedClass.difficulty, language)}</span>
+                    </div>
+                    <span className="detail-bookmark" aria-hidden="true">
+                      <Bookmark size={16} />
+                    </span>
                   </div>
                   <h3>{isArabic ? selectedClass.nameAr : selectedClass.name}</h3>
                   <p>{getClassDescription(selectedClass, language)}</p>
 
-                  <div className="summary-grid compact">
-                    <SummaryRow label={copy.common.duration} value={formatDuration(selectedClass.duration, language)} />
-                    <SummaryRow label={copy.common.price} value={formatCurrency(selectedClass.price, language)} />
-                    <SummaryRow
-                      label={copy.common.teacher}
-                      value={selectedInstructor ? (isArabic ? selectedInstructor.nameAr : selectedInstructor.name) : "—"}
-                    />
-                    <SummaryRow label={copy.common.openSessions} value={formatCount(selectedClassSessions.length, language)} />
+                  <div className="detail-meta-strip">
+                    <div className="detail-meta-pill">
+                      <Clock3 size={16} />
+                      <div>
+                        <span>{copy.common.duration}</span>
+                        <strong>{formatDuration(selectedClass.duration, language)}</strong>
+                      </div>
+                    </div>
+                    <div className="detail-meta-pill">
+                      <Users size={16} />
+                      <div>
+                        <span>{copy.common.teacher}</span>
+                        <strong>{selectedInstructor ? (isArabic ? selectedInstructor.nameAr : selectedInstructor.name) : "—"}</strong>
+                      </div>
+                    </div>
+                    <div className="detail-meta-pill">
+                      <CalendarDays size={16} />
+                      <div>
+                        <span>{copy.common.openSessions}</span>
+                        <strong>{formatCount(selectedClassSessions.length, language)}</strong>
+                      </div>
+                    </div>
                   </div>
+
+                  {nextDetailSession ? (
+                    <div className="detail-host-card">
+                      <div>
+                        <span className="eyebrow">{isArabic ? "الموعد الأقرب" : "Closest session"}</span>
+                        <strong>{formatDate(nextDetailSession.date, language, longDateOptions)}</strong>
+                        <p>
+                          {formatTime(nextDetailSession.date, nextDetailSession.startTime, language)} –{" "}
+                          {formatTime(nextDetailSession.date, nextDetailSession.endTime, language)}
+                        </p>
+                      </div>
+                      <span className="meta-pill muted">{getAvailabilityLabel(nextDetailSession, language)}</span>
+                    </div>
+                  ) : null}
                 </div>
 
-                <div className="screen-card">
-                  <h3>{copy.details.experienceTitle}</h3>
-                  <div className="bullet-list">
-                    {getGoalBenefits(recommendationSelection?.matchingGoals ?? selectedGoals, language).map((benefit) => (
-                      <div key={benefit} className="bullet-item">
-                        <Check size={16} />
-                        <span>{benefit}</span>
-                      </div>
-                    ))}
+                {detailBenefitCards.length > 0 ? (
+                  <div className="screen-card detail-benefits-card">
+                    <div className="detail-section-heading">
+                      <h3>{copy.details.experienceTitle}</h3>
+                      <p>
+                        {isArabic ? "فوائد مرتبطة بالهدف الذي اخترته." : "Benefits tied to the goal you picked."}
+                      </p>
+                    </div>
+                    <div className="detail-benefit-grid">
+                      {detailBenefitCards.map(({ Icon, accent, title, description }) => (
+                        <div key={title} className="detail-benefit-item">
+                          <span className="detail-benefit-icon" style={{ backgroundColor: `${accent}16`, color: accent }}>
+                            <Icon size={18} />
+                          </span>
+                          <div>
+                            <strong>{title}</strong>
+                            <p>{description}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
+                ) : null}
 
                 <div className="screen-card">
                   <h3>{copy.details.schedulePreview}</h3>
@@ -2339,6 +2942,9 @@ function App() {
               </section>
             ) : null}
           </main>
+          {showBottomTabBar ? (
+            <BottomTabBar activeTab={activeBottomTab} labels={copy.navigation} onSelect={handleBottomTabSelect} />
+          ) : null}
         </div>
       </div>
     </div>
@@ -2354,6 +2960,7 @@ function StepHeader({
   stepLabel,
   onBack,
   backLabel,
+  hideTrack,
 }: {
   index: number;
   total: number;
@@ -2363,6 +2970,7 @@ function StepHeader({
   stepLabel: string;
   onBack?: () => void;
   backLabel?: string;
+  hideTrack?: boolean;
 }) {
   return (
     <div className="step-header">
@@ -2376,9 +2984,11 @@ function StepHeader({
         <span className="eyebrow">{label}</span>
         <strong>{stepLabel}</strong>
       </div>
-      <div className="progress-track">
-        <div className="progress-fill" style={{ width: `${(index / total) * 100}%` }} />
-      </div>
+      {hideTrack ? null : (
+        <div className="progress-track">
+          <div className="progress-fill" style={{ width: `${(index / total) * 100}%` }} />
+        </div>
+      )}
       <h2>{title}</h2>
       <p>{description}</p>
     </div>
@@ -2392,6 +3002,58 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
       <span>{label}</span>
       <strong>{value}</strong>
     </div>
+  );
+}
+
+function BottomTabBar({
+  activeTab,
+  labels,
+  onSelect,
+}: {
+  activeTab: BottomTabId;
+  labels: {
+    home: string;
+    schedule: string;
+    community: string;
+    profile: string;
+  };
+  onSelect: (tab: BottomTabId) => void;
+}) {
+  const tabs: Array<{
+    id: BottomTabId;
+    label: string;
+    icon: typeof Home;
+    isDisabled?: boolean;
+  }> = [
+    { id: "home", label: labels.home, icon: Home },
+    { id: "schedule", label: labels.schedule, icon: CalendarDays },
+    { id: "community", label: labels.community, icon: Users, isDisabled: true },
+    { id: "profile", label: labels.profile, icon: UserRound, isDisabled: true },
+  ];
+
+  return (
+    <nav className="bottom-tab-bar" aria-label="Primary">
+      {tabs.map((tab) => {
+        const Icon = tab.icon;
+        const isActive = tab.id === activeTab;
+
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            className={`bottom-tab-button ${isActive ? "is-active" : ""}`}
+            onClick={() => onSelect(tab.id)}
+            disabled={tab.isDisabled}
+            aria-current={isActive ? "page" : undefined}
+          >
+            <span className="bottom-tab-icon">
+              <Icon size={18} />
+            </span>
+            <span>{tab.label}</span>
+          </button>
+        );
+      })}
+    </nav>
   );
 }
 
